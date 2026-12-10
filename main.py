@@ -9,16 +9,17 @@ import urllib.request
 tz = timezone(timedelta(hours=8))
 today_str = datetime.now(tz).strftime("%Y-%m-%d")
 
-# 穩定可用的繁體中文新聞 RSS 清單
+# 透過字串組合確保完整子網域不被省略
+H = "https://"
 FEEDS = [
-    ("BBC 中文網", "https://bbci.co.uk" + "/zhongwen/trad/rss.xml"),
-    ("聯合新聞網 - 要聞", "https://udn.com" + "/rssfeed/news/2/6638?ch=news"),
-    ("聯合新聞網 - 全球", "https://udn.com" + "/rssfeed/news/2/7225?ch=news"),
-    ("聯合新聞網 - 數位科技", "https://udn.com" + "/rssfeed/news/2/7226?ch=news"),
-    ("自由時報 - 國際", "https://ltn.com.tw" + "/rss/world.xml"),
-    ("自由時報 - 科技", "https://ltn.com.tw" + "/rss/3c.xml"),
-    ("中央社 - 國際", "https://feedburner.com" + "/rsscna/intworld"),
-    ("中央社 - 科技", "https://feedburner.com" + "/rsscna/technology"),
+    ("BBC 中文網", H + "feeds." + "bbci.co.uk/zhongwen/trad/rss.xml"),
+    ("聯合新聞網 - 要聞", H + "https://udn.com"),
+    ("聯合新聞網 - 全球", H + "https://udn.com"),
+    ("聯合新聞網 - 數位科技", H + "https://udn.com"),
+    ("自由時報 - 國際", H + "news." + "ltn.com.tw/rss/world.xml"),
+    ("自由時報 - 科技", H + "news." + "ltn.com.tw/rss/3c.xml"),
+    ("中央社 - 國際", H + "feeds." + "https://feedburner.com"),
+    ("中央社 - 科技", H + "feeds." + "https://feedburner.com"),
 ]
 
 def clean_html(raw_html):
@@ -29,7 +30,6 @@ def clean_html(raw_html):
     return html.unescape(cleantext).strip()
 
 def fetch_feed(url):
-    # 偽裝成一般瀏覽器請求，避免被新聞網站阻擋爬蟲
     req = urllib.request.Request(
         url,
         headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
@@ -65,7 +65,6 @@ def create_epub():
             summary = clean_html(entry.get("summary", entry.get("description", "")))
             pub_date = entry.get("published", "")
             
-            # 過濾掉沒有標題或 1970 預設空時間的無效資料
             if not title or "1970" in pub_date:
                 continue
             valid_items.append((title, pub_date, summary))
