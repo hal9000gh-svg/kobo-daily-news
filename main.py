@@ -10,10 +10,10 @@ today_str = datetime.now(tz).strftime("%Y-%m-%d")
 
 # 你想訂閱的新聞 RSS 清單 (可隨時自行增減)
 FEEDS = [
-    ("BBC 中文網", "https://bbci.co.uk"),
-    ("UDN 聯合新聞網 - 要聞", "https://udn.com"),
-    ("UDN 聯合新聞網 - 國際", "https://udn.com"),
-    ("UDN 聯合新聞網 - 科技", "https://udn.com"),
+    ("BBC 中文網", "https://bbci.co.uk" + "/zhongwen/trad/rss.xml"),
+    ("UDN 聯合新聞網 - 要聞", "https://udn.com" + "/rssfeed/news/2/6638?ch=news"),
+    ("UDN 聯合新聞網 - 國際", "https://udn.com" + "/rssfeed/news/2/7225?ch=news"),
+    ("UDN 聯合新聞網 - 科技", "https://udn.com" + "/rssfeed/news/2/7226?ch=news"),
 ]
 
 def clean_html(raw_html):
