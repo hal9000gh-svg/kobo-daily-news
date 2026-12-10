@@ -1,101 +1,60 @@
-import feedparser
-from ebooklib import epub
-from datetime import datetime, timezone, timedelta
-import html
-import re
-import urllib.request
+name: Daily Kobo News
 
-# 設定澳門/香港時區 (UTC+8)
-tz = timezone(timedelta(hours=8))
-today_str = datetime.now(tz).strftime("%Y-%m-%d")
+on:
+  schedule:
+    - cron: '0 23 * * *'
+  workflow_dispatch:
 
-# 透過字串組合確保完整子網域不被省略
-H = "https://"
-FEEDS = [
-    ("BBC 中文網", H + "feeds." + "bbci.co.uk/zhongwen/trad/rss.xml"),
-    ("聯合新聞網 - 要聞", H + "https://udn.com"),
-    ("聯合新聞網 - 全球", H + "https://udn.com"),
-    ("聯合新聞網 - 數位科技", H + "https://udn.com"),
-    ("自由時報 - 國際", H + "news." + "ltn.com.tw/rss/world.xml"),
-    ("自由時報 - 科技", H + "news." + "ltn.com.tw/rss/3c.xml"),
-    ("中央社 - 國際", H + "feeds." + "https://feedburner.com"),
-    ("中央社 - 科技", H + "feeds." + "https://feedburner.com"),
-]
+permissions:
+  contents: write
 
-def clean_html(raw_html):
-    if not raw_html:
-        return ""
-    cleanr = re.compile('<.*?>')
-    cleantext = re.sub(cleanr, '', raw_html)
-    return html.unescape(cleantext).strip()
+jobs:
+  build-news:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-def fetch_feed(url):
-    req = urllib.request.Request(
-        url,
-        headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
-    )
-    with urllib.request.urlopen(req, timeout=15) as response:
-        return feedparser.parse(response.read())
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
 
-def create_epub():
-    book = epub.EpubBook()
-    book.set_identifier(f"kobo-daily-{today_str}")
-    book.set_title(f"每日早報 ({today_str})")
-    book.set_language("zh-TW")
-    book.add_author("Auto News Bot")
+      - name: Install dependencies
+        run: pip install feedparser ebooklib trafilatura
 
-    chapters = []
-    toc = []
+      - name: Generate EPUB
+        run: python main.py
 
-    intro = epub.EpubHtml(title="今日導讀", file_name="intro.xhtml", lang="zh-TW")
-    intro.content = f"<h1>每日早報</h1><p>日期：{today_str}</p><p>自動為 Kobo Clara BW 編譯生成。</p>"
-    book.add_item(intro)
-    chapters.append(intro)
+      - name: Create simple download page
+        run: |
+          DOMAIN="github.com"
+          REPO="hal9000gh-svg/kobo-daily-news"
+          FILE="releases/latest/download/DailyNews.epub"
+          cat << EOF > index.html
+          <!DOCTYPE html>
+          <html lang="zh-Hant">
+          <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Kobo 每日早報</title></head>
+          <body style="font-family: sans-serif; text-align: center; padding-top: 80px;">
+            <h1 style="font-size: 28px;">Kobo 每日早報</h1>
+            <p style="font-size: 18px; color: #555; margin-bottom: 40px;">每天早上 07:00 自動更新</p>
+            <a href="https://${DOMAIN}/${REPO}/${FILE}" style="display: inline-block; padding: 20px 36px; font-size: 24px; background: #000; color: #fff; text-decoration: none; border-radius: 8px;">下載今日早報</a>
+          </body>
+          </html>
+          EOF
 
-    for idx, (source_name, url) in enumerate(FEEDS):
-        try:
-            feed = fetch_feed(url)
-        except Exception as e:
-            print(f"抓取失敗 {source_name}: {e}")
-            continue
+      - name: Commit index.html
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add index.html
+          git commit -m "Update download page" || exit 0
+          git push
 
-        valid_items = []
-        for entry in feed.entries[:15]:
-            title = clean_html(entry.get("title", ""))
-            summary = clean_html(entry.get("summary", entry.get("description", "")))
-            pub_date = entry.get("published", "")
-            
-            if not title or "1970" in pub_date:
-                continue
-            valid_items.append((title, pub_date, summary))
-
-        if not valid_items:
-            continue
-
-        c = epub.EpubHtml(title=source_name, file_name=f"chap_{idx}.xhtml", lang="zh-TW")
-        content_html = f"<h1>{source_name}</h1>"
-
-        for title, pub_date, summary in valid_items[:12]:
-            content_html += f"""
-            <div style="margin-bottom: 1.5em; border-bottom: 1px solid #ccc; padding-bottom: 0.8em;">
-                <h2 style="font-size: 1.1em; margin-bottom: 0.3em;">{title}</h2>
-                <p style="font-size: 0.8em; color: #555; margin-top: 0;">{pub_date}</p>
-                <p style="line-height: 1.6;">{summary}</p>
-            </div>
-            """
-
-        c.content = content_html
-        book.add_item(c)
-        chapters.append(c)
-        toc.append(c)
-
-    book.toc = tuple(toc)
-    book.add_item(epub.EpubNcx())
-    book.add_item(epub.EpubNav())
-    book.spine = ["nav"] + chapters
-
-    epub.write_epub("DailyNews.epub", book, {})
-    print("EPUB 生成成功！")
-
-if __name__ == "__main__":
-    create_epub()
+      - name: Publish to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-news
+          name: 今日早報 (自動更新)
+          files: DailyNews.epub
+          make_latest: true
