@@ -21,7 +21,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install feedparser ebooklib
+        run: pip install feedparser ebooklib trafilatura
 
       - name: Generate EPUB
         run: python main.py
