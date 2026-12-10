@@ -28,14 +28,17 @@ jobs:
 
       - name: Create simple download page
         run: |
-          cat << 'EOF' > index.html
+          DOMAIN="github.com"
+          REPO="hal9000gh-svg/kobo-daily-news"
+          FILE="releases/latest/download/DailyNews.epub"
+          cat << EOF > index.html
           <!DOCTYPE html>
           <html lang="zh-Hant">
           <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Kobo 每日早報</title></head>
           <body style="font-family: sans-serif; text-align: center; padding-top: 80px;">
             <h1 style="font-size: 28px;">Kobo 每日早報</h1>
             <p style="font-size: 18px; color: #555; margin-bottom: 40px;">每天早上 07:00 自動更新</p>
-            <a href="https://github.com" style="display: inline-block; padding: 20px 36px; font-size: 24px; background: #000; color: #fff; text-decoration: none; border-radius: 8px;">下載今日早報</a>
+            <a href="https://${DOMAIN}/${REPO}/${FILE}" style="display: inline-block; padding: 20px 36px; font-size: 24px; background: #000; color: #fff; text-decoration: none; border-radius: 8px;">下載今日早報</a>
           </body>
           </html>
           EOF
