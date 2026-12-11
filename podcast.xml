@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://itunes.com">
+  <channel>
+    <title>Kobo 每日早報電台</title>
+    <link>https://hal9000gh-svg.github.io/kobo-daily-news/</link>
+    <language>zh-tw</language>
+    <itunes:author>Auto News Bot</itunes:author>
+    <description>每天早上自動編譯的專屬繁體中文新聞廣播電台。</description>
+    <itunes:category text="News"/>
+    <itunes:explicit>false</itunes:explicit>
+    <item>
+      <title>每日早報 (2026-12-11)</title>
+      <description><![CDATA[今日重點頭條：
+• [BBC 中文網] 中央經濟工作會議定調2027：就業躍升為最大關切
+• [BBC 中文網] 特朗普稱曾就梁傑財案致電習近平 市長曼達尼就回應遲緩致歉
+• [BBC 中文網] 紐約地鐵有多少罪案？
+• [自由時報 - 國際] 與澤倫斯基爆意見分歧 烏克蘭央行行長宣布辭職
+• [自由時報 - 國際] 川普獲頒FBI榮譽特別探員頭銜 英媒大酸：34項重罪非阻礙
+• [自由時報 - 國際] 戎馬一生、愛子沙場捐軀 艾森科特肩負以色列新挑戰
+• [中央社 - 國際] 艾森科特從步兵走向總理大位　如何領導以色列聯合政府成關鍵
+• [中央社 - 國際] 接棒裴洛西  威善高：AI監管優先、嚴管高階晶片出口
+• [中央社 - 國際] 泰國總理阿努廷挺過不信任投票　499席中獲346票支持
+• [中央社 - 科技] Anthropic研究：AI兩年內恐在多數認知領域超越人類
+• [中央社 - 科技] Anthropic示警自動化研發風險　批科技巨頭不懂AI本質
+• [中央社 - 科技] 德州電網營運商審查後　取消18項資料中心專案資格]]></description>
+      <pubDate>Fri, 11 Dec 2026 16:11:10 +0800</pubDate>
+      <guid isPermaLink="false">kobo-daily-news-2026-12-11-1796976670</guid>
+      <enclosure url="https://github.com/hal9000gh-svg/kobo-daily-news/releases/latest/download/DailyNews.mp3?v=1796976670" length="5131872" type="audio/mpeg"/>
+    </item>
+  </channel>
+</rss>
