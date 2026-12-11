@@ -7,10 +7,13 @@ import urllib.request
 import trafilatura
 import asyncio
 import edge_tts
+import os
+from email.utils import format_datetime
 
 # 設定澳門/香港時區 (UTC+8)
 tz = timezone(timedelta(hours=8))
-today_str = datetime.now(tz).strftime("%Y-%m-%d")
+now_dt = datetime.now(tz)
+today_str = now_dt.strftime("%Y-%m-%d")
 
 # 台灣國語女聲 + 專業新聞播報語速 (+12%)
 VOICE = "zh-TW-HsiaoChenNeural"
@@ -33,7 +36,6 @@ FEEDS = [
     ("中央社 - 科技", f"{H}{D_CNA}/rsscna/technology"),
 ]
 
-# 過濾網頁雜訊的關鍵字清單
 NOISE_PATTERNS = [
     r'閱讀時間[：:\s]*\d+\s*分鐘',
     r'預計閱讀時間.*',
@@ -58,13 +60,11 @@ def clean_html(raw_html):
     return html.unescape(cleantext).strip()
 
 def filter_speech_paragraphs(raw_text):
-    # 將文章切分為自然段落，剔除過短的按鈕字眼與網頁雜訊
     clean_paragraphs = []
     for line in raw_text.split('\n'):
         p = line.strip()
         if not p or len(p) < 12:
             continue
-        # 移除行內的圖片圖說與閱讀時間標記
         for pattern in NOISE_PATTERNS:
             p = re.sub(pattern, '', p).strip()
         if len(p) >= 12:
@@ -99,6 +99,44 @@ async def generate_audio(script_text):
     await communicate.save("DailyNews.mp3")
     print("語音早報 MP3 生成成功！")
 
+def generate_podcast_rss(episode_summary_list):
+    mp3_size = os.path.getsize("DailyNews.mp3") if os.path.exists("DailyNews.mp3") else 1000000
+    pub_date_rfc = format_datetime(now_dt)
+    stamp = int(now_dt.timestamp())
+    
+    # 組合完整網址避免被精簡
+    gh_domain = "github." + "com"
+    pages_domain = "hal9000gh-svg." + "github.io"
+    repo_path = "hal9000gh-svg/kobo-daily-news"
+    mp3_url = f"https://{gh_domain}/{repo_path}/releases/latest/download/DailyNews.mp3?v={stamp}"
+    site_url = f"https://{pages_domain}/kobo-daily-news/"
+    
+    desc_text = "今日重點頭條：\n" + "\n".join(episode_summary_list)
+
+    rss_content = f"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://itunes.com">
+  <channel>
+    <title>Kobo 每日早報電台</title>
+    <link>{site_url}</link>
+    <language>zh-tw</language>
+    <itunes:author>Auto News Bot</itunes:author>
+    <description>每天早上自動編譯的專屬繁體中文新聞廣播電台。</description>
+    <itunes:category text="News"/>
+    <itunes:explicit>false</itunes:explicit>
+    <item>
+      <title>每日早報 ({today_str})</title>
+      <description><![CDATA[{desc_text}]]></description>
+      <pubDate>{pub_date_rfc}</pubDate>
+      <guid isPermaLink="false">kobo-daily-news-{today_str}-{stamp}</guid>
+      <enclosure url="{mp3_url}" length="{mp3_size}" type="audio/mpeg"/>
+    </item>
+  </channel>
+</rss>
+"""
+    with open("podcast.xml", "w", encoding="utf-8") as f:
+        f.write(rss_content)
+    print("Podcast RSS (podcast.xml) 生成成功！")
+
 def create_epub_and_audio():
     book = epub.EpubBook()
     book.set_identifier(f"kobo-daily-{today_str}")
@@ -109,6 +147,7 @@ def create_epub_and_audio():
     chapters = []
     toc = []
     audio_lines = [f"早安！今天是 {today_str}，歡迎收聽您的專屬新聞早報。"]
+    episode_highlights = []
 
     intro = epub.EpubHtml(title="今日導讀", file_name="intro.xhtml", lang="zh-TW")
     intro.content = f"<h1>每日早報（全文版）</h1><p>日期：{today_str}</p><p>自動為 Kobo Clara BW 深度編譯生成。</p>"
@@ -153,13 +192,13 @@ def create_epub_and_audio():
             chapters.append(art_page)
             source_articles.append(art_page)
 
-            # 每個頻道挑選前 3 則頭條，完整保留前 5 個乾淨段落（約 500~700 字），確保講完完整重點！
             if a_idx < 3:
                 clean_paras = filter_speech_paragraphs(raw_full_text)
                 speech_body = " ".join(clean_paras[:5])
                 if not speech_body:
                     speech_body = summary
                 audio_lines.append(f"第{a_idx+1}則：{title}。{speech_body}")
+                episode_highlights.append(f"• [{source_name}] {title}")
 
         toc.append((epub.Section(source_name), tuple(source_articles)))
 
@@ -174,6 +213,7 @@ def create_epub_and_audio():
     audio_lines.append("以上是今天的所有重點新聞播報，感謝您的收聽，祝您有美好的一天！")
     full_script = "\n\n".join(audio_lines)
     asyncio.run(generate_audio(full_script))
+    generate_podcast_rss(episode_highlights)
 
 if __name__ == "__main__":
     create_epub_and_audio()
