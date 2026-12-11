@@ -104,23 +104,31 @@ def generate_podcast_rss(episode_summary_list):
     pub_date_rfc = format_datetime(now_dt)
     stamp = int(now_dt.timestamp())
     
-    # 組合完整網址避免被精簡
     gh_domain = "github." + "com"
     pages_domain = "hal9000gh-svg." + "github.io"
     repo_path = "hal9000gh-svg/kobo-daily-news"
+    
+    # Apple Podcasts 必備的標準 XML 命名空間與封面圖網址
+    itunes_ns = "http://www.itunes." + "com/dtds/podcast-1.0.dtd"
+    atom_ns = "http://www.w3." + "org/2005/Atom"
+    cover_url = "https://placehold." + "co/1400x1400/111111/FFFFFF/png?text=Daily+News"
+    
     mp3_url = f"https://{gh_domain}/{repo_path}/releases/latest/download/DailyNews.mp3?v={stamp}"
     site_url = f"https://{pages_domain}/kobo-daily-news/"
+    feed_url = f"https://{pages_domain}/kobo-daily-news/podcast.xml"
     
     desc_text = "今日重點頭條：\n" + "\n".join(episode_summary_list)
 
     rss_content = f"""<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:itunes="http://itunes.com">
+<rss version="2.0" xmlns:itunes="{itunes_ns}" xmlns:atom="{atom_ns}">
   <channel>
     <title>Kobo 每日早報電台</title>
     <link>{site_url}</link>
+    <atom:link href="{feed_url}" rel="self" type="application/rss+xml"/>
     <language>zh-tw</language>
     <itunes:author>Auto News Bot</itunes:author>
     <description>每天早上自動編譯的專屬繁體中文新聞廣播電台。</description>
+    <itunes:image href="{cover_url}"/>
     <itunes:category text="News"/>
     <itunes:explicit>false</itunes:explicit>
     <item>
@@ -135,7 +143,7 @@ def generate_podcast_rss(episode_summary_list):
 """
     with open("podcast.xml", "w", encoding="utf-8") as f:
         f.write(rss_content)
-    print("Podcast RSS (podcast.xml) 生成成功！")
+    print("符合 Apple Podcasts 規範的 podcast.xml 生成成功！")
 
 def create_epub_and_audio():
     book = epub.EpubBook()
