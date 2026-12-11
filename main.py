@@ -12,8 +12,9 @@ import edge_tts
 tz = timezone(timedelta(hours=8))
 today_str = datetime.now(tz).strftime("%Y-%m-%d")
 
-# 台灣國語女聲（自然親切的新聞播報腔）
+# 台灣國語女聲 + 專業新聞播報語速 (+12%)
 VOICE = "zh-TW-HsiaoChenNeural"
+RATE = "+12%"
 
 H = "https://"
 D_BBC = "feeds." + "bbci.co.uk"
@@ -32,12 +33,43 @@ FEEDS = [
     ("中央社 - 科技", f"{H}{D_CNA}/rsscna/technology"),
 ]
 
+# 過濾網頁雜訊的關鍵字清單
+NOISE_PATTERNS = [
+    r'閱讀時間[：:\s]*\d+\s*分鐘',
+    r'預計閱讀時間.*',
+    r'圖像來源[，,：:].*',
+    r'圖像加註文字[，,：:].*',
+    r'Skip\s+.*?\s+and\s+continue\s+reading',
+    r'延伸閱讀[：:].*',
+    r'相關報導[：:].*',
+    r'更多新聞[：:].*',
+    r'訂閱.*?電子報.*',
+    r'▲.*',
+    r'▼.*',
+    r'（圖／.*?）',
+    r'\(圖／.*?\)',
+]
+
 def clean_html(raw_html):
     if not raw_html:
         return ""
     cleanr = re.compile('<.*?>')
     cleantext = re.sub(cleanr, '', raw_html)
     return html.unescape(cleantext).strip()
+
+def filter_speech_paragraphs(raw_text):
+    # 將文章切分為自然段落，剔除過短的按鈕字眼與網頁雜訊
+    clean_paragraphs = []
+    for line in raw_text.split('\n'):
+        p = line.strip()
+        if not p or len(p) < 12:
+            continue
+        # 移除行內的圖片圖說與閱讀時間標記
+        for pattern in NOISE_PATTERNS:
+            p = re.sub(pattern, '', p).strip()
+        if len(p) >= 12:
+            clean_paragraphs.append(p)
+    return clean_paragraphs
 
 def fetch_feed(url):
     req = urllib.request.Request(
@@ -63,7 +95,7 @@ def fetch_full_article(article_url, fallback_summary):
 
 async def generate_audio(script_text):
     print("開始生成台灣女聲語音早報 MP3...")
-    communicate = edge_tts.Communicate(script_text, VOICE)
+    communicate = edge_tts.Communicate(script_text, VOICE, rate=RATE)
     await communicate.save("DailyNews.mp3")
     print("語音早報 MP3 生成成功！")
 
@@ -76,7 +108,7 @@ def create_epub_and_audio():
 
     chapters = []
     toc = []
-    audio_lines = [f"早安！今天是 {today_str}，為您播報今天的重點新聞。"]
+    audio_lines = [f"早安！今天是 {today_str}，歡迎收聽您的專屬新聞早報。"]
 
     intro = epub.EpubHtml(title="今日導讀", file_name="intro.xhtml", lang="zh-TW")
     intro.content = f"<h1>每日早報（全文版）</h1><p>日期：{today_str}</p><p>自動為 Kobo Clara BW 深度編譯生成。</p>"
@@ -105,7 +137,7 @@ def create_epub_and_audio():
             continue
 
         source_articles = []
-        audio_lines.append(f"接下來是 {source_name} 的重點報導。")
+        audio_lines.append(f"接下來為您播報 {source_name} 的重點新聞。")
 
         for a_idx, (title, pub_date, summary, link) in enumerate(valid_items[:8]):
             full_body_html, raw_full_text = fetch_full_article(link, summary)
@@ -121,10 +153,13 @@ def create_epub_and_audio():
             chapters.append(art_page)
             source_articles.append(art_page)
 
-            # 每個頻道挑選前 4 則重點新聞加入語音早報（標題 + 前160字精華）
-            if a_idx < 4:
-                clean_speech = re.sub(r'\s+', ' ', raw_full_text)[:160]
-                audio_lines.append(f"第{a_idx+1}則：{title}。{clean_speech}。")
+            # 每個頻道挑選前 3 則頭條，完整保留前 5 個乾淨段落（約 500~700 字），確保講完完整重點！
+            if a_idx < 3:
+                clean_paras = filter_speech_paragraphs(raw_full_text)
+                speech_body = " ".join(clean_paras[:5])
+                if not speech_body:
+                    speech_body = summary
+                audio_lines.append(f"第{a_idx+1}則：{title}。{speech_body}")
 
         toc.append((epub.Section(source_name), tuple(source_articles)))
 
@@ -136,8 +171,8 @@ def create_epub_and_audio():
     epub.write_epub("DailyNews.epub", book, {})
     print("全文版 EPUB 生成成功！")
 
-    audio_lines.append("今天的新聞早報播報完畢，祝您有美好的一天！")
-    full_script = "\n".join(audio_lines)
+    audio_lines.append("以上是今天的所有重點新聞播報，感謝您的收聽，祝您有美好的一天！")
+    full_script = "\n\n".join(audio_lines)
     asyncio.run(generate_audio(full_script))
 
 if __name__ == "__main__":
