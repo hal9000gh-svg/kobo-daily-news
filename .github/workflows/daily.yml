@@ -23,7 +23,7 @@ jobs:
       - name: Install dependencies
         run: pip install feedparser ebooklib trafilatura edge-tts
 
-      - name: Generate EPUB and MP3
+      - name: Generate EPUB, MP3 and Podcast RSS
         run: python main.py
 
       - name: Create simple download page
@@ -56,12 +56,12 @@ jobs:
           </html>
           EOF
 
-      - name: Commit index.html
+      - name: Commit index.html and podcast.xml
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
-          git add index.html
-          git commit -m "Update download page" || exit 0
+          git add index.html podcast.xml
+          git commit -m "Update download page and podcast feed" || exit 0
           git push
 
       - name: Publish to GitHub Release
