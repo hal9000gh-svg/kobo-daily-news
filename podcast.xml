@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:itunes="http://itunes.com">
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
     <title>Kobo 每日早報電台</title>
     <link>https://hal9000gh-svg.github.io/kobo-daily-news/</link>
+    <atom:link href="https://hal9000gh-svg.github.io/kobo-daily-news/podcast.xml" rel="self" type="application/rss+xml"/>
     <language>zh-tw</language>
     <itunes:author>Auto News Bot</itunes:author>
     <description>每天早上自動編譯的專屬繁體中文新聞廣播電台。</description>
+    <itunes:image href="https://placehold.co/1400x1400/111111/FFFFFF/png?text=Daily+News"/>
     <itunes:category text="News"/>
     <itunes:explicit>false</itunes:explicit>
     <item>
@@ -23,9 +25,9 @@
 • [中央社 - 科技] Anthropic研究：AI兩年內恐在多數認知領域超越人類
 • [中央社 - 科技] Anthropic示警自動化研發風險　批科技巨頭不懂AI本質
 • [中央社 - 科技] 德州電網營運商審查後　取消18項資料中心專案資格]]></description>
-      <pubDate>Fri, 11 Dec 2026 16:11:10 +0800</pubDate>
-      <guid isPermaLink="false">kobo-daily-news-2026-12-11-1796976670</guid>
-      <enclosure url="https://github.com/hal9000gh-svg/kobo-daily-news/releases/latest/download/DailyNews.mp3?v=1796976670" length="5131872" type="audio/mpeg"/>
+      <pubDate>Fri, 11 Dec 2026 16:25:56 +0800</pubDate>
+      <guid isPermaLink="false">kobo-daily-news-2026-12-11-1796977556</guid>
+      <enclosure url="https://github.com/hal9000gh-svg/kobo-daily-news/releases/latest/download/DailyNews.mp3?v=1796977556" length="5131872" type="audio/mpeg"/>
     </item>
   </channel>
 </rss>
