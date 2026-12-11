@@ -5,22 +5,31 @@ import html
 import re
 import urllib.request
 import trafilatura
+import asyncio
+import edge_tts
 
 # 設定澳門/香港時區 (UTC+8)
 tz = timezone(timedelta(hours=8))
 today_str = datetime.now(tz).strftime("%Y-%m-%d")
 
-# 透過字串組合確保完整子網域不被省略
+# 台灣國語女聲（自然親切的新聞播報腔）
+VOICE = "zh-TW-HsiaoChenNeural"
+
 H = "https://"
+D_BBC = "feeds." + "bbci.co.uk"
+D_UDN = "udn." + "com"
+D_LTN = "news." + "ltn.com.tw"
+D_CNA = "feeds." + "feedburner.com"
+
 FEEDS = [
-    ("BBC 中文網", H + "feeds." + "bbci.co.uk/zhongwen/trad/rss.xml"),
-    ("聯合新聞網 - 要聞", H + "https://udn.com"),
-    ("聯合新聞網 - 全球", H + "https://udn.com"),
-    ("聯合新聞網 - 數位科技", H + "https://udn.com"),
-    ("自由時報 - 國際", H + "news." + "ltn.com.tw/rss/world.xml"),
-    ("自由時報 - 科技", H + "news." + "ltn.com.tw/rss/3c.xml"),
-    ("中央社 - 國際", H + "feeds." + "https://feedburner.com"),
-    ("中央社 - 科技", H + "feeds." + "https://feedburner.com"),
+    ("BBC 中文網", f"{H}{D_BBC}/zhongwen/trad/rss.xml"),
+    ("聯合新聞網 - 要聞", f"{H}{D_UDN}/rssfeed/news/2/6638?ch=news"),
+    ("聯合新聞網 - 全球", f"{H}{D_UDN}/rssfeed/news/2/7225?ch=news"),
+    ("聯合新聞網 - 數位科技", f"{H}{D_UDN}/rssfeed/news/2/7226?ch=news"),
+    ("自由時報 - 國際", f"{H}{D_LTN}/rss/world.xml"),
+    ("自由時報 - 科技", f"{H}{D_LTN}/rss/3c.xml"),
+    ("中央社 - 國際", f"{H}{D_CNA}/rsscna/intworld"),
+    ("中央社 - 科技", f"{H}{D_CNA}/rsscna/technology"),
 ]
 
 def clean_html(raw_html):
@@ -42,19 +51,23 @@ def fetch_full_article(article_url, fallback_summary):
     try:
         downloaded = trafilatura.fetch_url(article_url)
         if downloaded:
-            # 提取純文字內文，保留自然分段
             full_text = trafilatura.extract(downloaded, include_comments=False, include_tables=False)
             if full_text and len(full_text) > len(fallback_summary):
                 paragraphs = [f"<p style='line-height: 1.7; margin-bottom: 1em; text-indent: 2em;'>{html.escape(p.strip())}</p>" 
                               for p in full_text.split('\n') if p.strip()]
-                return "".join(paragraphs)
+                return "".join(paragraphs), full_text
     except Exception as e:
         print(f"全文提取略過 ({article_url}): {e}")
     
-    # 若該網站有防爬蟲無法提取全文，則退回顯示原本的摘要
-    return f"<p style='line-height: 1.7;'>{html.escape(fallback_summary)}</p>"
+    return f"<p style='line-height: 1.7;'>{html.escape(fallback_summary)}</p>", fallback_summary
 
-def create_epub():
+async def generate_audio(script_text):
+    print("開始生成台灣女聲語音早報 MP3...")
+    communicate = edge_tts.Communicate(script_text, VOICE)
+    await communicate.save("DailyNews.mp3")
+    print("語音早報 MP3 生成成功！")
+
+def create_epub_and_audio():
     book = epub.EpubBook()
     book.set_identifier(f"kobo-daily-{today_str}")
     book.set_title(f"每日早報 ({today_str})")
@@ -63,6 +76,7 @@ def create_epub():
 
     chapters = []
     toc = []
+    audio_lines = [f"早安！今天是 {today_str}，為您播報今天的重點新聞。"]
 
     intro = epub.EpubHtml(title="今日導讀", file_name="intro.xhtml", lang="zh-TW")
     intro.content = f"<h1>每日早報（全文版）</h1><p>日期：{today_str}</p><p>自動為 Kobo Clara BW 深度編譯生成。</p>"
@@ -91,9 +105,10 @@ def create_epub():
             continue
 
         source_articles = []
-        # 每個頻道抓取最新 8 篇完整長文（兼顧豐富度與生成速度）
+        audio_lines.append(f"接下來是 {source_name} 的重點報導。")
+
         for a_idx, (title, pub_date, summary, link) in enumerate(valid_items[:8]):
-            full_body_html = fetch_full_article(link, summary)
+            full_body_html, raw_full_text = fetch_full_article(link, summary)
             
             art_page = epub.EpubHtml(title=title, file_name=f"art_{idx}_{a_idx}.xhtml", lang="zh-TW")
             art_page.content = f"""
@@ -106,7 +121,11 @@ def create_epub():
             chapters.append(art_page)
             source_articles.append(art_page)
 
-        # 建立雙層目錄：第一層為媒體名稱，第二層為每篇文章標題
+            # 每個頻道挑選前 4 則重點新聞加入語音早報（標題 + 前160字精華）
+            if a_idx < 4:
+                clean_speech = re.sub(r'\s+', ' ', raw_full_text)[:160]
+                audio_lines.append(f"第{a_idx+1}則：{title}。{clean_speech}。")
+
         toc.append((epub.Section(source_name), tuple(source_articles)))
 
     book.toc = tuple(toc)
@@ -117,5 +136,9 @@ def create_epub():
     epub.write_epub("DailyNews.epub", book, {})
     print("全文版 EPUB 生成成功！")
 
+    audio_lines.append("今天的新聞早報播報完畢，祝您有美好的一天！")
+    full_script = "\n".join(audio_lines)
+    asyncio.run(generate_audio(full_script))
+
 if __name__ == "__main__":
-    create_epub()
+    create_epub_and_audio()
