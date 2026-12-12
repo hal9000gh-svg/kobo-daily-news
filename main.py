@@ -9,13 +9,13 @@ import asyncio
 import edge_tts
 import os
 from email.utils import format_datetime
+from difflib import SequenceMatcher
 
-# 設定澳門/香港時區 (UTC+8)
 tz = timezone(timedelta(hours=8))
 now_dt = datetime.now(tz)
 today_str = now_dt.strftime("%Y-%m-%d")
+update_time_str = now_dt.strftime("%Y-%m-%d %H:%M")
 
-# 台灣國語女聲 + 專業新聞播報語速 (+12%)
 VOICE = "zh-TW-HsiaoChenNeural"
 RATE = "+12%"
 
@@ -59,6 +59,23 @@ def clean_html(raw_html):
     cleantext = re.sub(cleanr, '', raw_html)
     return html.unescape(cleantext).strip()
 
+def normalize_title(title):
+    return re.sub(r'[^\w\u4e00-\u9fff]', '', title)
+
+def is_duplicate_title(new_title, seen_titles, threshold=0.55):
+    norm_new = normalize_title(new_title)
+    if not norm_new:
+        return True
+    for seen in seen_titles:
+        ratio = SequenceMatcher(None, norm_new, seen).ratio()
+        if ratio >= threshold:
+            return True
+        if len(norm_new) >= 8:
+            for i in range(len(norm_new) - 7):
+                if norm_new[i:i+8] in seen:
+                    return True
+    return False
+
 def filter_speech_paragraphs(raw_text):
     clean_paragraphs = []
     for line in raw_text.split('\n'):
@@ -85,13 +102,13 @@ def fetch_full_article(article_url, fallback_summary):
         if downloaded:
             full_text = trafilatura.extract(downloaded, include_comments=False, include_tables=False)
             if full_text and len(full_text) > len(fallback_summary):
-                paragraphs = [f"<p style='line-height: 1.7; margin-bottom: 1em; text-indent: 2em;'>{html.escape(p.strip())}</p>" 
+                paragraphs = [f"<p style='line-height: 1.75; margin-bottom: 1em;'>{html.escape(p.strip())}</p>" 
                               for p in full_text.split('\n') if p.strip()]
                 return "".join(paragraphs), full_text
     except Exception as e:
         print(f"全文提取略過 ({article_url}): {e}")
     
-    return f"<p style='line-height: 1.7;'>{html.escape(fallback_summary)}</p>", fallback_summary
+    return f"<p style='line-height: 1.75;'>{html.escape(fallback_summary)}</p>", fallback_summary
 
 async def generate_audio(script_text):
     print("開始生成台灣女聲語音早報 MP3...")
@@ -108,7 +125,6 @@ def generate_podcast_rss(episode_summary_list):
     pages_domain = "hal9000gh-svg." + "github.io"
     repo_path = "hal9000gh-svg/kobo-daily-news"
     
-    # Apple Podcasts 必備的標準 XML 命名空間與封面圖網址
     itunes_ns = "http://www.itunes." + "com/dtds/podcast-1.0.dtd"
     atom_ns = "http://www.w3." + "org/2005/Atom"
     cover_url = "https://placehold." + "co/1400x1400/111111/FFFFFF/png?text=Daily+News"
@@ -117,111 +133,101 @@ def generate_podcast_rss(episode_summary_list):
     site_url = f"https://{pages_domain}/kobo-daily-news/"
     feed_url = f"https://{pages_domain}/kobo-daily-news/podcast.xml"
     
-    desc_text = "今日重點頭條：\n" + "\n".join(episode_summary_list)
+    desc_text = "今日重點頭條（已自動過濾重複報導）：\n" + "\n".join(episode_summary_list)
 
-    rss_content = f"""<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:itunes="{itunes_ns}" xmlns:atom="{atom_ns}">
-  <channel>
-    <title>Kobo 每日早報電台</title>
-    <link>{site_url}</link>
-    <atom:link href="{feed_url}" rel="self" type="application/rss+xml"/>
-    <language>zh-tw</language>
-    <itunes:author>Auto News Bot</itunes:author>
-    <description>每天早上自動編譯的專屬繁體中文新聞廣播電台。</description>
-    <itunes:image href="{cover_url}"/>
-    <itunes:category text="News"/>
-    <itunes:explicit>false</itunes:explicit>
-    <item>
-      <title>每日早報 ({today_str})</title>
-      <description><![CDATA[{desc_text}]]></description>
-      <pubDate>{pub_date_rfc}</pubDate>
-      <guid isPermaLink="false">kobo-daily-news-{today_str}-{stamp}</guid>
-      <enclosure url="{mp3_url}" length="{mp3_size}" type="audio/mpeg"/>
-    </item>
-  </channel>
-</rss>
-"""
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        f'<rss version="2.0" xmlns:itunes="{itunes_ns}" xmlns:atom="{atom_ns}">',
+        '  <channel>',
+        '    <title>Kobo 每日早報電台</title>',
+        f'    <link>{site_url}</link>',
+        f'    <atom:link href="{feed_url}" rel="self" type="application/rss+xml"/>',
+        '    <language>zh-tw</language>',
+        '    <itunes:author>Auto News Bot</itunes:author>',
+        '    <description>每天早上自動編譯的專屬繁體中文新聞廣播電台。</description>',
+        f'    <itunes:image href="{cover_url}"/>',
+        '    <itunes:category text="News"/>',
+        '    <itunes:explicit>false</itunes:explicit>',
+        '    <item>',
+        f'      <title>每日早報 ({today_str})</title>',
+        f'      <description><![CDATA[{desc_text}]]></description>',
+        f'      <pubDate>{pub_date_rfc}</pubDate>',
+        f'      <guid isPermaLink="false">kobo-daily-news-{today_str}-{stamp}</guid>',
+        f'      <enclosure url="{mp3_url}" length="{mp3_size}" type="audio/mpeg"/>',
+        '    </item>',
+        '  </channel>',
+        '</rss>'
+    ]
     with open("podcast.xml", "w", encoding="utf-8") as f:
-        f.write(rss_content)
-    print("符合 Apple Podcasts 規範的 podcast.xml 生成成功！")
+        f.write("\n".join(lines))
+    print("Podcast RSS 生成成功！")
 
-def create_epub_and_audio():
-    book = epub.EpubBook()
-    book.set_identifier(f"kobo-daily-{today_str}")
-    book.set_title(f"每日早報 ({today_str})")
-    book.set_language("zh-TW")
-    book.add_author("Auto News Bot")
+def generate_web_page(web_sections_data, total_deduped):
+    stamp = int(now_dt.timestamp())
+    gh_domain = "github." + "com"
+    repo_path = "hal9000gh-svg/kobo-daily-news"
+    epub_url = f"https://{gh_domain}/{repo_path}/releases/latest/download/DailyNews.epub?v={stamp}"
+    mp3_url = f"https://{gh_domain}/{repo_path}/releases/latest/download/DailyNews.mp3?v={stamp}"
 
-    chapters = []
-    toc = []
-    audio_lines = [f"早安！今天是 {today_str}，歡迎收聽您的專屬新聞早報。"]
-    episode_highlights = []
+    nav_links = []
+    sections = []
 
-    intro = epub.EpubHtml(title="今日導讀", file_name="intro.xhtml", lang="zh-TW")
-    intro.content = f"<h1>每日早報（全文版）</h1><p>日期：{today_str}</p><p>自動為 Kobo Clara BW 深度編譯生成。</p>"
-    book.add_item(intro)
-    chapters.append(intro)
+    for sec_idx, (source_name, articles) in enumerate(web_sections_data):
+        sec_id = f"sec-{sec_idx}"
+        nav_links.append(f'<a href="#{sec_id}" class="nav-pill">{html.escape(source_name)}</a>')
+        
+        cards = []
+        for title, pub_date, full_body_html, link in articles:
+            cards.append(
+                f'<details class="article-card">'
+                f'<summary><div class="art-title">{html.escape(title)}</div>'
+                f'<div class="art-meta">{html.escape(pub_date)} · 點擊展開全文 ▾</div></summary>'
+                f'<div class="art-body">{full_body_html}'
+                f'<div class="art-footer"><a href="{html.escape(link)}" target="_blank" rel="noopener">查看原始網頁報導 ↗</a></div>'
+                f'</div></details>'
+            )
+        sections.append(
+            f'<section id="{sec_id}" class="news-section">'
+            f'<h2 class="section-title">{html.escape(source_name)}</h2>'
+            + "\n".join(cards) + '</section>'
+        )
 
-    for idx, (source_name, url) in enumerate(FEEDS):
-        try:
-            feed = fetch_feed(url)
-        except Exception as e:
-            print(f"抓取失敗 {source_name}: {e}")
-            continue
+    css_text = (
+        ':root{--bg:#f8f9fa;--card:#fff;--text:#1a1a1a;--muted:#666;--border:#e2e8f0;--accent:#111}'
+        '*{box-sizing:border-box}'
+        'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans TC",sans-serif;background:var(--bg);color:var(--text);margin:0;line-height:1.6}'
+        '.container{max-width:760px;margin:0 auto;padding:28px 18px 80px}'
+        'header{text-align:center;padding-bottom:24px;border-bottom:2px solid var(--accent);margin-bottom:20px}'
+        'h1{font-size:28px;margin:0 0 8px}'
+        '.update-time{font-size:14px;color:var(--muted);margin-bottom:20px}'
+        '.btn-group{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}'
+        '.btn{display:inline-block;padding:11px 20px;font-size:15px;font-weight:600;border-radius:8px;text-decoration:none;cursor:pointer}'
+        '.btn-primary{background:var(--accent);color:#fff;border:2px solid var(--accent)}'
+        '.btn-secondary{background:#fff;color:var(--accent);border:2px solid var(--accent)}'
+        '.nav-bar{display:flex;gap:8px;overflow-x:auto;padding:10px 0 16px;margin-bottom:12px;border-bottom:1px solid var(--border)}'
+        '.nav-pill{white-space:nowrap;padding:6px 14px;background:#fff;border:1px solid var(--border);border-radius:20px;font-size:14px;color:var(--text);text-decoration:none}'
+        '.nav-pill:hover{background:var(--accent);color:#fff}'
+        '.section-title{font-size:20px;border-left:4px solid var(--accent);padding-left:10px;margin:24px 0 14px}'
+        '.article-card{background:var(--card);border:1px solid var(--border);border-radius:10px;margin-bottom:12px;padding:14px 18px}'
+        '.article-card summary{list-style:none;cursor:pointer}'
+        '.article-card summary::-webkit-details-marker{display:none}'
+        '.art-title{font-size:18px;font-weight:700;margin-bottom:6px}'
+        '.art-meta{font-size:13px;color:var(--muted)}'
+        '.art-body{margin-top:14px;padding-top:14px;border-top:1px solid var(--border);font-size:16px}'
+        '.art-footer{margin-top:14px;text-align:right}'
+        '.art-footer a{font-size:13px;color:var(--muted)}'
+        '.back-top{position:fixed;bottom:22px;right:22px;background:var(--accent);color:#fff;padding:10px 15px;border-radius:24px;font-size:14px;text-decoration:none}'
+    )
 
-        valid_items = []
-        for entry in feed.entries[:12]:
-            title = clean_html(entry.get("title", ""))
-            summary = clean_html(entry.get("summary", entry.get("description", "")))
-            pub_date = entry.get("published", "")
-            link = entry.get("link", "")
-            
-            if not title or "1970" in pub_date or not link:
-                continue
-            valid_items.append((title, pub_date, summary, link))
+    js_text = (
+        'let expanded=false;'
+        'function toggleAll(){'
+        'expanded=!expanded;'
+        'document.querySelectorAll("details.article-card").forEach(d=>d.open=expanded);'
+        'document.getElementById("toggle-btn").innerText=expanded?"全部收合":"全部展開";'
+        '}'
+    )
 
-        if not valid_items:
-            continue
-
-        source_articles = []
-        audio_lines.append(f"接下來為您播報 {source_name} 的重點新聞。")
-
-        for a_idx, (title, pub_date, summary, link) in enumerate(valid_items[:8]):
-            full_body_html, raw_full_text = fetch_full_article(link, summary)
-            
-            art_page = epub.EpubHtml(title=title, file_name=f"art_{idx}_{a_idx}.xhtml", lang="zh-TW")
-            art_page.content = f"""
-            <p style="font-size: 0.85em; color: #555; margin-bottom: 0.2em;">【{source_name}】</p>
-            <h1 style="font-size: 1.3em; margin-top: 0; margin-bottom: 0.4em; line-height: 1.3;">{html.escape(title)}</h1>
-            <p style="font-size: 0.8em; color: #666; border-bottom: 1px solid #ccc; padding-bottom: 0.6em; margin-bottom: 1.2em;">{html.escape(pub_date)}</p>
-            {full_body_html}
-            """
-            book.add_item(art_page)
-            chapters.append(art_page)
-            source_articles.append(art_page)
-
-            if a_idx < 3:
-                clean_paras = filter_speech_paragraphs(raw_full_text)
-                speech_body = " ".join(clean_paras[:5])
-                if not speech_body:
-                    speech_body = summary
-                audio_lines.append(f"第{a_idx+1}則：{title}。{speech_body}")
-                episode_highlights.append(f"• [{source_name}] {title}")
-
-        toc.append((epub.Section(source_name), tuple(source_articles)))
-
-    book.toc = tuple(toc)
-    book.add_item(epub.EpubNcx())
-    book.add_item(epub.EpubNav())
-    book.spine = ["nav"] + chapters
-
-    epub.write_epub("DailyNews.epub", book, {})
-    print("全文版 EPUB 生成成功！")
-
-    audio_lines.append("以上是今天的所有重點新聞播報，感謝您的收聽，祝您有美好的一天！")
-    full_script = "\n\n".join(audio_lines)
-    asyncio.run(generate_audio(full_script))
-    generate_podcast_rss(episode_highlights)
-
-if __name__ == "__main__":
-    create_epub_and_audio()
+    page_parts = [
+        '<!DOCTYPE html><html lang="zh-Hant"><head>',
+        '<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">',
