@@ -8,6 +8,7 @@ import trafilatura
 import asyncio
 import edge_tts
 import os
+import shutil
 from email.utils import format_datetime
 from difflib import SequenceMatcher
 
@@ -43,6 +44,16 @@ NOISE_PATTERNS = [
     r'訂閱.*?電子報.*', r'▲.*', r'▼.*', r'（圖／.*?）', r'\(圖／.*?\)',
 ]
 
+EXACT_NOISE_LINES = {
+    "限制級", "讀者留言", "相關新聞", "國際今日熱門", "今日熱門",
+    "看更多！請加入自由時報粉絲團", "不用抽 不用搶 現在用APP看新聞 保證天天中獎",
+    "點我下載APP", "按我看活動辦法", "為達最佳瀏覽效果，建議使用 Chrome、Firefox 或 Microsoft Edge 的瀏覽器。"
+}
+
+BLOCKED_KEYWORDS = [
+    "需滿18歲 方可瀏覽", "電腦網路內容分級處理辦法", "台灣網站分級推廣基金會"
+]
+
 def clean_html(raw_html):
     if not raw_html:
         return ""
@@ -64,30 +75,47 @@ def is_duplicate_title(new_title, seen_titles, threshold=0.55):
                     return True
     return False
 
-def filter_speech_paragraphs(raw_text):
+def clean_article_lines(raw_text, min_len=2):
     res = []
     for line in raw_text.split('\n'):
         p = line.strip()
-        if len(p) >= 12:
-            for pat in NOISE_PATTERNS:
-                p = re.sub(pat, '', p).strip()
-            if len(p) >= 12:
-                res.append(p)
+        if not p or p in EXACT_NOISE_LINES or "建議使用 Chrome" in p or "加入自由時報粉絲團" in p:
+            continue
+        for pat in NOISE_PATTERNS:
+            p = re.sub(pat, '', p).strip()
+        if len(p) >= min_len:
+            res.append(p)
     return res
+
+def filter_speech_paragraphs(raw_text):
+    return [p for p in clean_article_lines(raw_text, min_len=12)]
 
 def fetch_feed(url):
     req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
     with urllib.request.urlopen(req, timeout=15) as r:
         return feedparser.parse(r.read())
 
+def download_with_cookies(url):
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        'Cookie': 'ltn_adult=1; adult=1; over18=1',
+        'Referer': 'https://news.ltn.com.tw/'
+    }
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return r.read().decode('utf-8', errors='ignore')
+
 def fetch_full_article(article_url, fallback_summary):
     try:
-        downloaded = trafilatura.fetch_url(article_url)
+        downloaded = download_with_cookies(article_url)
         if downloaded:
             txt = trafilatura.extract(downloaded, include_comments=False, include_tables=False)
-            if txt and len(txt) > len(fallback_summary):
-                ps = [f"<p style='line-height:1.75;margin-bottom:1em'>{html.escape(p.strip())}</p>" for p in txt.split('\n') if p.strip()]
-                return "".join(ps), txt
+            if txt and not any(k in txt for k in BLOCKED_KEYWORDS):
+                clean_ps = clean_article_lines(txt, min_len=4)
+                cleaned_txt = "\n".join(clean_ps)
+                if len(cleaned_txt) > len(fallback_summary) and len(clean_ps) >= 2:
+                    ps = [f"<p style='line-height:1.75;margin-bottom:1em'>{html.escape(p)}</p>" for p in clean_ps]
+                    return "".join(ps), cleaned_txt
     except Exception as e:
         print(f"略過全文: {e}")
     return f"<p style='line-height:1.75'>{html.escape(fallback_summary)}</p>", fallback_summary
@@ -175,6 +203,7 @@ def create_epub_and_audio():
     book.add_item(epub.EpubNcx())
     book.add_item(epub.EpubNav())
     epub.write_epub("DailyNews.epub", book, {})
+    shutil.copy("DailyNews.epub", "DailyNews.kepub.epub")
     audio_lines.append("以上是今天的所有重點新聞播報，感謝您的收聽，祝您有美好的一天！")
     asyncio.run(generate_audio("\n\n".join(audio_lines)))
     generate_podcast_rss(highlights)
